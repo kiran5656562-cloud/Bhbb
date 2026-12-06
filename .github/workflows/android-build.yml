@@ -1,4 +1,3 @@
-
 name: Android APK Build
 
 on:
@@ -30,11 +29,67 @@ jobs:
           packages: ''
 
       - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses
+        run: yes | sdkmanager --licenses >/dev/null || true
 
-      - name: Install Android SDK
+      - name: Install Android SDK & NDK
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" "ndk;27.2.12479018"
+
+      - name: Build genuine ARM64 Stockfish + NNUE with Android NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          NDK_HOME="$SDK_ROOT/ndk/27.2.12479018"
+          NDK_BIN="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          CXX_BIN="$NDK_BIN/aarch64-linux-android26-clang++"
+          STRIP_BIN="$NDK_BIN/llvm-strip"
+
+          test -x "$CXX_BIN"
+          test -x "$STRIP_BIN"
+          export PATH="$NDK_BIN:$PATH"
+
+          rm -rf /tmp/stockfish-src
+          git clone --depth 1 https://github.com/official-stockfish/Stockfish.git /tmp/stockfish-src
+          SF_COMMIT="$(git -C /tmp/stockfish-src rev-parse HEAD)"
+          echo "Stockfish source commit: $SF_COMMIT"
+
+          # Download NNUE networks required by this Stockfish version (embedded into binary)
+          make -C /tmp/stockfish-src/src net
+          ls -lh /tmp/stockfish-src/src/*.nnue
+
+          # Compile standalone Android ARM64 PIE executable with -static-libstdc++ -pie (COMP=ndk)
+          make -C /tmp/stockfish-src/src -j"$(nproc)" build \
+            ARCH=armv8 \
+            COMP=ndk \
+            CXX="$CXX_BIN" \
+            STRIP="$STRIP_BIN"
+
+          "$STRIP_BIN" /tmp/stockfish-src/src/stockfish
+
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          cp /tmp/stockfish-src/src/stockfish app/src/main/jniLibs/arm64-v8a/libstockfish.so
+          chmod 0755 app/src/main/jniLibs/arm64-v8a/libstockfish.so
+
+          # Preserve upstream Stockfish GPL-3.0 license copy for verification/attribution
+          if [ -f /tmp/stockfish-src/Copying.txt ]; then
+            cp /tmp/stockfish-src/Copying.txt THIRD_PARTY_STOCKFISH_COPYING.txt
+          fi
+
+      - name: Verify compiled Stockfish ARM64 binary & embedded NNUE
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="app/src/main/jniLibs/arm64-v8a/libstockfish.so"
+          test -f "$BIN"
+          file "$BIN"
+          readelf -h "$BIN"
+          readelf -h "$BIN" | grep -q "ELF64"
+          readelf -h "$BIN" | grep -q "AArch64"
+          BIN_BYTES=$(wc -c < "$BIN")
+          echo "Compiled libstockfish.so size: $BIN_BYTES bytes"
+          # Embedded NNUE networks ensure binary size is well over 10 MB
+          test "$BIN_BYTES" -gt 10000000
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -46,16 +101,7 @@ jobs:
         continue-on-error: true
         run: gradle --no-daemon testDebugUnitTest
 
-      - name: Build APK
-        run: gradle --no-daemon assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Stockfish-Live-Assistant-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Upload test reports
+      - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -63,6 +109,23 @@ jobs:
           path: app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
 
-      - name: Report test failure
+      - name: Fail if unit tests failed
         if: steps.tests.outcome == 'failure'
         run: exit 1
+
+      - name: Build Debug APK
+        run: gradle --no-daemon assembleDebug
+
+      - name: Verify Stockfish binary is packaged inside APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          unzip -l "$APK" | grep -E "lib/arm64-v8a/libstockfish\.so"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Stockfish-Live-Assistant-APK
+          path: app/build/outputs/apk/debug/app-debug.apk

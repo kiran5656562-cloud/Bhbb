@@ -135,7 +135,7 @@ class AssistantCoordinator(private val appContext: Context) {
                 isCapturing = true,
                 hasCapturePermission = true,
                 recognitionStatus = RecognitionStatus.RECOGNIZING_BOARD,
-                statusDetail = "Observing screen for chessboard...",
+                statusDetail = "Detecting chessboard...",
                 lastErrorMessage = null
             )
         }
@@ -153,7 +153,7 @@ class AssistantCoordinator(private val appContext: Context) {
             it.copy(
                 isCapturing = false,
                 recognitionStatus = if (errorMessage != null) RecognitionStatus.ERROR else RecognitionStatus.IDLE,
-                statusDetail = errorMessage ?: "Observation stopped.",
+                statusDetail = errorMessage ?: "Waiting for screen capture.",
                 lastErrorMessage = errorMessage
             )
         }
@@ -233,7 +233,7 @@ class AssistantCoordinator(private val appContext: Context) {
                             it.copy(
                                 recognitionStatus = RecognitionStatus.RECOGNIZING_BOARD,
                                 recognitionConfidence = outcome.confidence,
-                                statusDetail = "Stabilizing board change (${outcome.consecutiveCount})..."
+                                statusDetail = "Waiting for stable position (${outcome.consecutiveCount}/2)..."
                             )
                         }
                     }
@@ -245,14 +245,14 @@ class AssistantCoordinator(private val appContext: Context) {
                                 it.copy(
                                     recognitionStatus = RecognitionStatus.PAUSED,
                                     recognitionConfidence = 0f,
-                                    statusDetail = "No chessboard visible on screen (paused)."
+                                    statusDetail = "Detecting chessboard (paused — none visible)..."
                                 )
                             }
                         } else {
                             _uiState.update {
                                 it.copy(
                                     recognitionStatus = RecognitionStatus.RECOGNIZING_BOARD,
-                                    statusDetail = "Searching for chessboard..."
+                                    statusDetail = "Detecting chessboard..."
                                 )
                             }
                         }
@@ -265,7 +265,7 @@ class AssistantCoordinator(private val appContext: Context) {
                             it.copy(
                                 recognitionStatus = RecognitionStatus.LOW_CONFIDENCE,
                                 recognitionConfidence = outcome.confidence,
-                                statusDetail = "Paused: low recognition confidence ($pct%)."
+                                statusDetail = "Recognition confidence too low ($pct%)."
                             )
                         }
                     }
@@ -296,7 +296,7 @@ class AssistantCoordinator(private val appContext: Context) {
                         recognitionConfidence = result.overallConfidence,
                         boardOrientation = result.orientation,
                         recognizedPieces = result.squares,
-                        statusDetail = "Paused: invalid position ($errText)"
+                        statusDetail = "Recognition confidence too low ($errText)"
                     )
                 }
                 appendDiagnostic(DiagnosticLevel.WARNING, "Validator", errText)
@@ -308,7 +308,7 @@ class AssistantCoordinator(private val appContext: Context) {
                     position = update.position,
                     fen = fen,
                     result = result,
-                    detail = "Move detected: ${update.lastMoveSan}"
+                    detail = "Analysing position (${update.lastMoveSan})"
                 )
             }
 
@@ -330,6 +330,8 @@ class AssistantCoordinator(private val appContext: Context) {
         result: com.stockfishlive.assistant.recognition.RecognizedFrameResult,
         detail: String
     ) {
+        val engStatus = _uiState.value.engineStatus
+        val engineAvailable = engStatus != EngineStatus.BINARY_MISSING && engStatus != EngineStatus.ERROR
         _uiState.update {
             it.copy(
                 recognitionConfidence = result.overallConfidence,
@@ -338,17 +340,17 @@ class AssistantCoordinator(private val appContext: Context) {
                 recognizedPieces = result.squares,
                 sideToMove = position.sideToMove,
                 moveHistory = position.moveHistory,
-                recognitionStatus = if (latestSettings.autoAnalyze) {
+                recognitionStatus = if (latestSettings.autoAnalyze && engineAvailable) {
                     RecognitionStatus.ANALYZING
                 } else {
                     RecognitionStatus.READY
                 },
-                statusDetail = detail,
+                statusDetail = if (engineAvailable) detail else "Engine unavailable",
                 lastErrorMessage = null
             )
         }
 
-        if (latestSettings.autoAnalyze) {
+        if (latestSettings.autoAnalyze && engineAvailable) {
             stockfishClient.analyzePosition(position, fen, latestSettings.analysisDepth)
         }
     }

@@ -1,5 +1,12 @@
 node_modules/
 build/
+.gradle/
+app/build/
+app/src/main/jniLibs/
+*.apk
+*.ap_
+local.properties
+.idea/
 dist/
 coverage/
 .DS_Store

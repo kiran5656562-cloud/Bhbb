@@ -1,0 +1,19 @@
+GNU GENERAL PUBLIC LICENSE
+Version 3, 29 June 2007
+
+Stockfish (https://github.com/official-stockfish/Stockfish) is free software: you can
+redistribute it and/or modify it under the terms of the GNU General Public License as
+published by the Free Software Foundation, either version 3 of the License, or (at your
+option) any later version.
+
+This application compiles and packages the unmodified official Stockfish ARM64 engine
+(including its embedded NNUE neural network weights) built cleanly from source in CI
+under the GNU General Public License, Version 3.
+
+Full official license text: https://www.gnu.org/licenses/gpl-3.0.txt
+Upstream Stockfish COPYING file: https://github.com/official-stockfish/Stockfish/blob/master/Copying.txt
+
+Because Stockfish is distributed under GPLv3, it is distributed WITHOUT ANY WARRANTY;
+without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+See the GNU General Public License v3.0 for full terms, permissions, and obligations
+(source code availability for any distributed binaries).

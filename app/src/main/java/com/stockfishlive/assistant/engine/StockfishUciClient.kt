@@ -61,38 +61,20 @@ class StockfishUciClient(
     private var configuredThreads: Int = 2
     private var configuredHashMb: Int = 64
     private var restartAttempts: Int = 0
+    private var permanentlyUnavailable: Boolean = false
 
     suspend fun initialize(threads: Int, hashMb: Int): Boolean = commandMutex.withLock {
         configuredThreads = threads.coerceIn(1, 8)
         configuredHashMb = hashMb.coerceIn(16, 512)
+        restartAttempts = 0
+        permanentlyUnavailable = false
 
         if (process?.isAlive == true && _state.value.status == EngineStatus.READY) {
             applyOptionsLocked(configuredThreads, configuredHashMb)
             return true
         }
 
-        return when (val result = binaryManager.prepareExecutableCandidates()) {
-            is StockfishCandidatesResult.Missing -> {
-                _state.value = StockfishClientState(
-                    status = EngineStatus.BINARY_MISSING,
-                    detailMessage = result.message
-                )
-                onDiagnostic(result.message, true)
-                false
-            }
-            is StockfishCandidatesResult.Invalid -> {
-                _state.value = StockfishClientState(
-                    status = EngineStatus.ERROR,
-                    detailMessage = result.message
-                )
-                onDiagnostic(result.message, true)
-                false
-            }
-            is StockfishCandidatesResult.Ready -> {
-                executableCandidates = result.candidates
-                launchAnyCandidateLocked()
-            }
-        }
+        return initializeWithoutLock()
     }
 
     suspend fun updateOptions(threads: Int, hashMb: Int) = commandMutex.withLock {
@@ -128,6 +110,8 @@ class StockfishUciClient(
         fen: String,
         depth: Int
     ) = commandMutex.withLock {
+        if (permanentlyUnavailable) return@withLock
+
         if (process?.isAlive != true) {
             val ok = if (executableFile != null) {
                 launchProcessLocked(executableFile!!)
@@ -147,7 +131,7 @@ class StockfishUciClient(
 
         _state.value = _state.value.copy(
             status = EngineStatus.ANALYZING,
-            detailMessage = "Analysing depth $depth..."
+            detailMessage = "Analysing position (depth $depth)..."
         )
 
         sendLineLocked("position fen $fen")
@@ -167,14 +151,20 @@ class StockfishUciClient(
         return when (val result = binaryManager.prepareExecutableCandidates()) {
             is StockfishCandidatesResult.Ready -> {
                 executableCandidates = result.candidates
-                launchAnyCandidateLocked()
+                val started = launchAnyCandidateLocked()
+                if (!started) permanentlyUnavailable = true
+                started
             }
             is StockfishCandidatesResult.Missing -> {
+                permanentlyUnavailable = true
                 _state.value = StockfishClientState(EngineStatus.BINARY_MISSING, result.message)
+                onDiagnostic(result.message, true)
                 false
             }
             is StockfishCandidatesResult.Invalid -> {
+                permanentlyUnavailable = true
                 _state.value = StockfishClientState(EngineStatus.ERROR, result.message)
+                onDiagnostic(result.message, true)
                 false
             }
         }
@@ -313,6 +303,10 @@ class StockfishUciClient(
             UciParsedLine.ReadyOk -> readyOkDeferred?.complete(Unit)
             is UciParsedLine.EngineIdName -> {
                 _state.value = _state.value.copy(engineName = parsed.name)
+                onDiagnostic("Engine identified: ${parsed.name}", false)
+            }
+            is UciParsedLine.InfoString -> {
+                onDiagnostic(parsed.text, false)
             }
             is UciParsedLine.Info -> {
                 if (!acceptingSearchOutput) return
@@ -399,6 +393,7 @@ class StockfishUciClient(
                 }
             }
         } else {
+            permanentlyUnavailable = true
             _state.value = _state.value.copy(
                 status = EngineStatus.ERROR,
                 detailMessage = "Stockfish engine stopped unexpectedly. Check device ARM64 compatibility."

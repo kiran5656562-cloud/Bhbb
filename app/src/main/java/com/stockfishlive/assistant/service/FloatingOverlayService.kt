@@ -519,7 +519,11 @@ private fun FloatingAssistantCard(
         }
 
         if (state.isOverlayCollapsed) {
-            if (rec != null) {
+            if (rec != null &&
+                state.recognitionStatus != RecognitionStatus.PAUSED &&
+                state.recognitionStatus != RecognitionStatus.LOW_CONFIDENCE &&
+                state.recognitionStatus != RecognitionStatus.ERROR
+            ) {
                 Spacer(Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -535,12 +539,25 @@ private fun FloatingAssistantCard(
                     )
                     Text(
                         text = rec.evaluationText,
-                        color = Color(0xFF10B981),
+                        color = if (rec.evaluationText.startsWith("-")) Color(0xFFF87171) else Color(0xFF10B981),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
                     )
                 }
+            } else {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (state.engineStatus == EngineStatus.BINARY_MISSING) {
+                        "Engine unavailable"
+                    } else {
+                        state.statusDetail
+                    },
+                    color = Color(0xFF94A3B8),
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         } else {
             Spacer(Modifier.height(6.dp))
@@ -555,17 +572,24 @@ private fun FloatingAssistantCard(
             val showPausedStatus = state.recognitionStatus == RecognitionStatus.PAUSED ||
                 state.recognitionStatus == RecognitionStatus.LOW_CONFIDENCE ||
                 state.recognitionStatus == RecognitionStatus.ERROR
+            val confidenceText = "${(state.recognitionConfidence * 100).toInt()}%"
+            val engineColor = when (state.engineStatus) {
+                EngineStatus.READY, EngineStatus.ANALYZING -> Color(0xFF10B981)
+                EngineStatus.STARTING -> Color(0xFFF59E0B)
+                EngineStatus.BINARY_MISSING, EngineStatus.ERROR -> Color(0xFFF87171)
+                EngineStatus.UNINITIALIZED -> Color(0xFF94A3B8)
+            }
 
             when {
                 state.engineStatus == EngineStatus.BINARY_MISSING -> {
                     Text(
-                        text = "Stockfish binary missing",
+                        text = "Engine unavailable",
                         color = Color(0xFFF59E0B),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Place ARM64 binary in assets/stockfish/stockfish",
+                        text = "ARM64 Stockfish executable is missing from APK.",
                         color = Color(0xFF8B949E),
                         fontSize = 10.sp
                     )
@@ -582,6 +606,18 @@ private fun FloatingAssistantCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(Modifier.height(4.dp))
+                    OverlayMetricRow(
+                        label = "Confidence",
+                        value = confidenceText,
+                        valueColor = if (state.recognitionConfidence >= 0.70f) Color(0xFF10B981) else Color(0xFFCBD5E1),
+                        mono = true
+                    )
+                    OverlayMetricRow(
+                        label = "Engine",
+                        value = state.engineStatus.displayLabel,
+                        valueColor = engineColor
+                    )
                 }
                 else -> {
                     OverlayMetricRow("Piece", rec.pieceName, valueColor = Color(0xFFF8FAFC))
@@ -594,6 +630,17 @@ private fun FloatingAssistantCard(
                         mono = true
                     )
                     OverlayMetricRow("Depth", rec.depth.toString(), valueColor = Color(0xFFCBD5E1), mono = true)
+                    OverlayMetricRow(
+                        label = "Confidence",
+                        value = confidenceText,
+                        valueColor = if (state.recognitionConfidence >= 0.70f) Color(0xFF10B981) else Color(0xFFF59E0B),
+                        mono = true
+                    )
+                    OverlayMetricRow(
+                        label = "Engine",
+                        value = state.engineStatus.displayLabel,
+                        valueColor = engineColor
+                    )
                 }
             }
         }

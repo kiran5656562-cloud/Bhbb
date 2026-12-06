@@ -34,9 +34,12 @@ class PieceClassifier {
         val bboxWidth = bbox.maxX - bbox.minX + 1
         val bboxHeight = bbox.maxY - bbox.minY + 1
 
-        // Legal move hint dot check: small centered translucent circle lacking crisp piece contrast/height
-        val isHintDot = (sample.foregroundFraction < 0.14f && bboxWidth <= 10 && bboxHeight <= 10) ||
-            (bboxHeight <= 15 && sample.foregroundFraction < 0.24f && sample.maxLuminanceDiff < 92)
+        // Legal move hint dot check: centered translucent circle lacking crisp piece height, contrast, and edges
+        val maxDim = max(bboxWidth, bboxHeight)
+        val isCompactCircle = maxDim <= 15 && abs(bboxWidth - bboxHeight) <= 3
+        val isHintDot = (sample.foregroundFraction < 0.14f && bboxWidth <= 11 && bboxHeight <= 11) ||
+            (bboxHeight <= 15 && sample.foregroundFraction < 0.30f && sample.maxLuminanceDiff < 92) ||
+            (isCompactCircle && sample.maxLuminanceDiff < 82 && sample.edgeStrength < 22f)
         if (isHintDot) {
             return PiecePrediction(piece = null, confidence = 0.88f)
         }

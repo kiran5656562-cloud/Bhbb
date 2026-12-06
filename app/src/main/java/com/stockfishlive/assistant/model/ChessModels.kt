@@ -145,11 +145,11 @@ enum class RecognitionStatus(val displayLabel: String) {
 
 enum class EngineStatus(val displayLabel: String) {
     UNINITIALIZED("Not initialized"),
-    BINARY_MISSING("Stockfish binary missing"),
-    STARTING("Starting engine"),
+    BINARY_MISSING("Engine unavailable"),
+    STARTING("Starting Stockfish"),
     READY("Ready"),
     ANALYZING("Analysing"),
-    ERROR("Engine error")
+    ERROR("Engine unavailable")
 }
 
 data class BestMoveRecommendation(
@@ -208,7 +208,7 @@ data class AssistantUiState(
     val sideToMove: PieceColor = PieceColor.WHITE,
     val recommendation: BestMoveRecommendation? = null,
     val lastErrorMessage: String? = null,
-    val statusDetail: String = "Grant permissions and press Start Recognition.",
+    val statusDetail: String = "Waiting for screen capture.",
     val moveHistory: List<String> = emptyList(),
     val diagnostics: List<DiagnosticEntry> = emptyList()
 )

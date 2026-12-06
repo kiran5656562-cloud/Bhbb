@@ -21,6 +21,7 @@ sealed interface UciParsedLine {
         val move: String,
         val ponder: String?
     ) : UciParsedLine
+    data class InfoString(val text: String) : UciParsedLine
     data class Ignored(val raw: String) : UciParsedLine
 }
 
@@ -34,6 +35,9 @@ object UciProtocolParser {
         if (trimmed == "readyok") return UciParsedLine.ReadyOk
         if (trimmed.startsWith("id name ")) {
             return UciParsedLine.EngineIdName(trimmed.removePrefix("id name ").trim())
+        }
+        if (trimmed.startsWith("info string ")) {
+            return UciParsedLine.InfoString(trimmed.removePrefix("info string ").trim())
         }
 
         if (trimmed.startsWith("bestmove ")) {

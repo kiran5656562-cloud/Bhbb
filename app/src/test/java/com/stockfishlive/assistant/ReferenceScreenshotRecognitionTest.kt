@@ -55,6 +55,7 @@ class ReferenceScreenshotRecognitionTest {
         val bitmap = stream.use { input ->
             val options = BitmapFactory.Options().apply {
                 inPreferredConfig = Bitmap.Config.ARGB_8888
+                inScaled = false
             }
             BitmapFactory.decodeStream(input, null, options)
                 ?: error("Failed to decode test fixture bitmap: $resourcePath")

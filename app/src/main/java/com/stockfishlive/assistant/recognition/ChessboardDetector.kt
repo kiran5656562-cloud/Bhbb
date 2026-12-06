@@ -60,12 +60,12 @@ class ChessboardDetector {
         val yEnd = (h * 0.96f).toInt()
         val verticalEdgeProfile = computeVerticalGradientProfile(frame)
         val candidates = mutableListOf<CandidateBounds>()
-        val topStep = max(3, h / 180)
 
         for (frac in sizeFractions) {
             val size = (minDim * frac).roundToInt()
             if (size < 160 || size > w || size > h) continue
             val sq = size / 8f
+            val topStep = max(3, min(h / 240, max(3, (sq * 0.08f).roundToInt())))
 
             // Estimate dominant left for this size
             var bestLeftForSize = ((w - size) / 2)
@@ -88,13 +88,35 @@ class ChessboardDetector {
 
             var top = yStart
             while (top + size <= h - (h * 0.02f).toInt()) {
-                // Require checkerboard alternation on BOTH top row (0.12*sq) and bottom row (7.88*sq)
-                // as well as middle row (3.12*sq) so shifted boxes into headers/footers are rejected.
-                val topAlt = alternatingRowScore(frame, bestLeftForSize, (top + 0.12f * sq).roundToInt(), sq)
-                val botAlt = alternatingRowScore(frame, bestLeftForSize, (top + 7.88f * sq).roundToInt(), sq)
-                val midAlt = alternatingRowScore(frame, bestLeftForSize, (top + 3.12f * sq).roundToInt(), sq)
+                // Sample clean upper/lower margin strips within rank 0 and rank 7 plus middle ranks
+                // so tall back-rank pieces (whose heads/bases reach ~0.12/0.88 of a square) never mask the board,
+                // while 1-rank shifted boxes into adjacent UI bars are still rejected.
+                val topAlt = max(
+                    alternatingRowScore(frame, bestLeftForSize, (top + 0.05f * sq).roundToInt(), sq),
+                    max(
+                        alternatingRowScore(frame, bestLeftForSize, (top + 0.09f * sq).roundToInt(), sq),
+                        alternatingRowScore(frame, bestLeftForSize, (top + 0.94f * sq).roundToInt(), sq)
+                    )
+                )
+                val botAlt = max(
+                    alternatingRowScore(frame, bestLeftForSize, (top + 7.06f * sq).roundToInt(), sq),
+                    max(
+                        alternatingRowScore(frame, bestLeftForSize, (top + 7.91f * sq).roundToInt(), sq),
+                        alternatingRowScore(frame, bestLeftForSize, (top + 7.95f * sq).roundToInt(), sq)
+                    )
+                )
+                val midAlt = max(
+                    max(
+                        alternatingRowScore(frame, bestLeftForSize, (top + 2.08f * sq).roundToInt(), sq),
+                        alternatingRowScore(frame, bestLeftForSize, (top + 3.50f * sq).roundToInt(), sq)
+                    ),
+                    max(
+                        alternatingRowScore(frame, bestLeftForSize, (top + 4.50f * sq).roundToInt(), sq),
+                        alternatingRowScore(frame, bestLeftForSize, (top + 5.92f * sq).roundToInt(), sq)
+                    )
+                )
 
-                if (topAlt >= 8f && botAlt >= 8f && midAlt >= 8f) {
+                if (topAlt >= 7f && botAlt >= 7f && midAlt >= 7f) {
                     var edgeEnergy = 0f
                     for (k in 0..8) {
                         val lineY = (top + k * sq).roundToInt().coerceIn(1, h - 2)
@@ -114,7 +136,7 @@ class ChessboardDetector {
         return candidates
             .sortedByDescending { it.rawScore }
             .distinctBy { "${it.top / 16}_${it.size / 16}" }
-            .take(8)
+            .take(12)
     }
 
     private fun alternatingRowScore(frame: PixelFrame, left: Int, y: Int, sq: Float): Float {
@@ -151,7 +173,7 @@ class ChessboardDetector {
         var evenCount = 0
         var oddCount = 0
         for (r in 0 until 8) {
-            val cy = (top + (r + 0.12f) * sq).roundToInt()
+            val cy = (top + (r + 0.08f) * sq).roundToInt()
             for (c in 0 until 8) {
                 val cx = (left + (c + 0.5f) * sq).roundToInt()
                 val lum = frame.luminanceAt(cx, cy).toFloat()

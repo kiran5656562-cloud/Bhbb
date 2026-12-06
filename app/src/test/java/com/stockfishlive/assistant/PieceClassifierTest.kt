@@ -49,6 +49,26 @@ class PieceClassifierTest {
             edgeStrength = 9f
         )
         assertThat(classifier.classifySquare(hintDotSample).piece).isNull()
+
+        // Larger translucent hint dot (~24.3% fill, 14x14 bbox, low contrast/edges as on wood boards)
+        val largeDotMask = BooleanArray(SquareAnalyzer.MASK_DIM * SquareAnalyzer.MASK_DIM)
+        for (y in 5..18) {
+            for (x in 5..18) {
+                val dx = x - 11.5f
+                val dy = y - 11.5f
+                if (dx * dx + dy * dy <= 44.5f) {
+                    largeDotMask[y * SquareAnalyzer.MASK_DIM + x] = true
+                }
+            }
+        }
+        val largeDotFraction = largeDotMask.count { it }.toFloat() / largeDotMask.size
+        val largeHintDotSample = emptySample.copy(
+            foregroundMask = largeDotMask,
+            foregroundFraction = largeDotFraction,
+            maxLuminanceDiff = 67,
+            edgeStrength = 16.2f
+        )
+        assertThat(classifier.classifySquare(largeHintDotSample).piece).isNull()
     }
 
     @Test
