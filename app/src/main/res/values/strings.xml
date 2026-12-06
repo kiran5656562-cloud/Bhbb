@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Stockfish Live Assistant</string>
+    <string name="notification_channel_capture_name">Live Board Recognition</string>
+    <string name="notification_channel_capture_desc">Keeps screen observation and local Stockfish analysis active.</string>
+    <string name="notification_channel_overlay_name">Floating Assistant Overlay</string>
+    <string name="notification_channel_overlay_desc">Keeps the compact floating move display active.</string>
+    <string name="notification_title_active">Stockfish Live Assistant Active</string>
+    <string name="notification_text_active">Observing screen locally. Tap Stop to end capture.</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+</resources>

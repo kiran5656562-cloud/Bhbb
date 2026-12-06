@@ -1,0 +1,6 @@
+{
+  "name": "Stockfish Live Assistant",
+  "description": "Native Android live chessboard recognition and offline Stockfish analysis assistant built with Kotlin and Jetpack Compose.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
