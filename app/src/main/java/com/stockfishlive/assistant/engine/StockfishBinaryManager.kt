@@ -114,8 +114,9 @@ class StockfishBinaryManager(private val context: Context) {
 
         // Prefer nativeLibraryDir/libstockfish.so first when packaged because Android 10+ allows execve() there
         // without hitting SELinux W^X restrictions on app_data_file.
-        val nativeLib = File(context.applicationInfo.nativeLibraryDir, NATIVE_LIB_NAME)
-        if (nativeLib.exists()) {
+        val nativeLibDir = context.applicationInfo.nativeLibraryDir
+        val nativeLib = if (!nativeLibDir.isNullOrBlank()) File(nativeLibDir, NATIVE_LIB_NAME) else null
+        if (nativeLib != null && nativeLib.exists()) {
             val header = readHeader(nativeLib)
             val elfResult = header?.let { ElfBinaryInspector.inspectHeader(it, supportedAbis) }
             when {

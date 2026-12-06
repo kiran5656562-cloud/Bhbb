@@ -1,18 +1,21 @@
 package com.stockfishlive.assistant
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import com.google.common.truth.Truth.assertThat
 import com.stockfishlive.assistant.model.BoardOrientation
 import com.stockfishlive.assistant.recognition.BoardRecognitionPipeline
 import com.stockfishlive.assistant.recognition.PixelFrame
 import org.junit.Test
-import java.awt.image.BufferedImage
-import javax.imageio.ImageIO
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /**
  * End-to-end JVM recognition tests running against the two uploaded reference screenshots:
  * 1) light_white_bottom_start.jpg (light blue board, White at bottom, starting position)
  * 2) wood_black_bottom_puzzle.jpg (textured wooden board, Black at bottom, yellow move highlights, hint dot)
  */
+@RunWith(RobolectricTestRunner::class)
 class ReferenceScreenshotRecognitionTest {
 
     private val pipeline = BoardRecognitionPipeline()
@@ -46,13 +49,24 @@ class ReferenceScreenshotRecognitionTest {
     }
 
     private fun loadFixture(resourcePath: String): PixelFrame {
-        val stream = javaClass.classLoader!!.getResourceAsStream(resourcePath)
+        val classLoader = javaClass.classLoader ?: ClassLoader.getSystemClassLoader()
+        val stream = classLoader.getResourceAsStream(resourcePath)
             ?: error("Missing test fixture resource: $resourcePath")
-        val buffered: BufferedImage = stream.use { ImageIO.read(it) }
-        val w = buffered.width
-        val h = buffered.height
-        val pixels = IntArray(w * h)
-        buffered.getRGB(0, 0, w, h, pixels, 0, w)
-        return PixelFrame(w, h, pixels)
+        val bitmap = stream.use { input ->
+            val options = BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            BitmapFactory.decodeStream(input, null, options)
+                ?: error("Failed to decode test fixture bitmap: $resourcePath")
+        }
+        return try {
+            val width = bitmap.width
+            val height = bitmap.height
+            val pixels = IntArray(width * height)
+            bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+            PixelFrame(width, height, pixels)
+        } finally {
+            bitmap.recycle()
+        }
     }
 }

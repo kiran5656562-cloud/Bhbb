@@ -32,9 +32,12 @@ class ChessboardDetectorTest {
         assertThat(result).isNotNull()
         val detected = result!!
         assertThat(detected.confidence).isAtLeast(0.62f)
-        assertThat(detected.bounds.left).isIn(12..36)
-        assertThat(detected.bounds.top).isIn(208..232)
-        assertThat(detected.bounds.width).isIn(416..448)
+        assertThat(detected.bounds.left).isAtLeast(12)
+        assertThat(detected.bounds.left).isAtMost(36)
+        assertThat(detected.bounds.top).isAtLeast(208)
+        assertThat(detected.bounds.top).isAtMost(232)
+        assertThat(detected.bounds.width).isAtLeast(416)
+        assertThat(detected.bounds.width).isAtMost(448)
     }
 
     @Test
