@@ -75,11 +75,29 @@ import com.stockfishlive.assistant.model.EngineStatus
 import com.stockfishlive.assistant.model.RecognitionStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+
+object OverlayCoordinateBounds {
+    fun clamp(
+        x: Int,
+        y: Int,
+        screenWidth: Int,
+        screenHeight: Int,
+        viewWidth: Int,
+        viewHeight: Int
+    ): Pair<Int, Int> {
+        val safeW = viewWidth.takeIf { it > 0 } ?: 240
+        val safeH = viewHeight.takeIf { it > 0 } ?: 120
+        val maxX = (screenWidth - safeW).coerceAtLeast(0)
+        val maxY = (screenHeight - safeH).coerceAtLeast(0)
+        return x.coerceIn(0, maxX) to y.coerceIn(0, maxY)
+    }
+}
 
 /**
  * Compact, draggable, collapsible, resizable, closable floating recommendation overlay.
@@ -97,6 +115,7 @@ class FloatingOverlayService : Service() {
     private var overlayView: ComposeView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private var lifecycleOwner: OverlayLifecycleOwner? = null
+    private var settingsCollectorJob: Job? = null
 
     @Volatile
     private var isDragging: Boolean = false
@@ -115,17 +134,20 @@ class FloatingOverlayService : Service() {
             return START_NOT_STICKY
         }
 
+        // Satisfy Android 8+ startForegroundService() contract before any early stopSelf().
+        promoteToForeground()
+
         if (!Settings.canDrawOverlays(this)) {
             coordinator.appendDiagnostic(
                 DiagnosticLevel.ERROR,
                 "Overlay",
                 "SYSTEM_ALERT_WINDOW permission not granted."
             )
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
 
-        promoteToForeground()
         showOverlayIfNeeded()
         return START_NOT_STICKY
     }
@@ -168,10 +190,11 @@ class FloatingOverlayService : Service() {
         }
         layoutParams = params
 
-        serviceScope.launch {
+        settingsCollectorJob?.cancel()
+        settingsCollectorJob = serviceScope.launch {
             coordinator.settingsRepository.settingsFlow.collectLatest { settings ->
                 if (isDragging) return@collectLatest
-                layoutParams?.let { lp ->
+                this@FloatingOverlayService.layoutParams?.let { lp ->
                     val (clampedX, clampedY) = clampOverlayCoords(settings.overlayX, settings.overlayY, overlayView)
                     if (overlayView?.isAttachedToWindow == true) {
                         // Sync initial / reset coordinates when updated from Settings
@@ -192,6 +215,7 @@ class FloatingOverlayService : Service() {
         }
 
         val composeView = ComposeView(this).apply {
+            val targetView = this
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setViewTreeLifecycleOwner(owner)
             setViewTreeViewModelStoreOwner(owner)
@@ -202,23 +226,25 @@ class FloatingOverlayService : Service() {
                     state = state,
                     onDragStart = { isDragging = true },
                     onDragDelta = { dx, dy ->
-                        val lp = layoutParams ?: return@FloatingAssistantCard
+                        val lp = this@FloatingOverlayService.layoutParams
+                            ?: return@FloatingAssistantCard
                         val (cx, cy) = clampOverlayCoords(
                             lp.x + dx.roundToInt(),
                             lp.y + dy.roundToInt(),
-                            this
+                            targetView
                         )
                         lp.x = cx
                         lp.y = cy
                         try {
-                            windowManager.updateViewLayout(this, lp)
+                            windowManager.updateViewLayout(targetView, lp)
                         } catch (_: Throwable) {
                         }
                     },
                     onDragEnd = {
                         isDragging = false
-                        val lp = layoutParams ?: return@FloatingAssistantCard
-                        val (cx, cy) = clampOverlayCoords(lp.x, lp.y, this)
+                        val lp = this@FloatingOverlayService.layoutParams
+                            ?: return@FloatingAssistantCard
+                        val (cx, cy) = clampOverlayCoords(lp.x, lp.y, targetView)
                         lp.x = cx
                         lp.y = cy
                         serviceScope.launch {
@@ -240,6 +266,9 @@ class FloatingOverlayService : Service() {
     }
 
     private fun removeOverlay() {
+        settingsCollectorJob?.cancel()
+        settingsCollectorJob = null
+        isDragging = false
         val view = overlayView ?: return
         try {
             windowManager.removeViewImmediate(view)
@@ -271,11 +300,14 @@ class FloatingOverlayService : Service() {
             screenW = metrics.widthPixels
             screenH = metrics.heightPixels
         }
-        val viewW = (view?.width ?: 0).takeIf { it > 0 } ?: 240
-        val viewH = (view?.height ?: 0).takeIf { it > 0 } ?: 120
-        val maxX = (screenW - viewW).coerceAtLeast(0)
-        val maxY = (screenH - viewH).coerceAtLeast(0)
-        return x.coerceIn(0, maxX) to y.coerceIn(0, maxY)
+        return OverlayCoordinateBounds.clamp(
+            x = x,
+            y = y,
+            screenWidth = screenW,
+            screenHeight = screenH,
+            viewWidth = view?.width ?: 0,
+            viewHeight = view?.height ?: 0
+        )
     }
 
     private fun createNotificationChannel() {
@@ -347,6 +379,7 @@ class FloatingOverlayService : Service() {
         private const val NOTIFICATION_ID = 1002
 
         fun show(context: Context) {
+            if (!Settings.canDrawOverlays(context)) return
             val intent = Intent(context, FloatingOverlayService::class.java).apply {
                 action = ACTION_SHOW
             }
@@ -519,6 +552,10 @@ private fun FloatingAssistantCard(
             )
             Spacer(Modifier.height(6.dp))
 
+            val showPausedStatus = state.recognitionStatus == RecognitionStatus.PAUSED ||
+                state.recognitionStatus == RecognitionStatus.LOW_CONFIDENCE ||
+                state.recognitionStatus == RecognitionStatus.ERROR
+
             when {
                 state.engineStatus == EngineStatus.BINARY_MISSING -> {
                     Text(
@@ -533,10 +570,14 @@ private fun FloatingAssistantCard(
                         fontSize = 10.sp
                     )
                 }
-                rec == null -> {
+                showPausedStatus || rec == null -> {
                     Text(
                         text = state.statusDetail,
-                        color = Color(0xFF94A3B8),
+                        color = if (state.recognitionStatus == RecognitionStatus.ERROR) {
+                            Color(0xFFF87171)
+                        } else {
+                            Color(0xFF94A3B8)
+                        },
                         fontSize = 11.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis

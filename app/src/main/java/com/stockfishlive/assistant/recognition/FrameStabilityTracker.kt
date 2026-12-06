@@ -49,14 +49,22 @@ class FrameStabilityTracker(
         if (recognized == null) {
             pendingFen = null
             pendingCount = 0
+            lastDigest = null
             consecutiveFailures++
+            if (consecutiveFailures >= 3) {
+                lastConfirmedFen = null
+            }
             return StabilityOutcome.BoardNotFound(consecutiveFailures)
         }
 
         if (recognized.overallConfidence < confidenceThreshold) {
             pendingFen = null
             pendingCount = 0
+            lastDigest = null
             consecutiveFailures++
+            if (consecutiveFailures >= 3) {
+                lastConfirmedFen = null
+            }
             return StabilityOutcome.LowConfidence(recognized.overallConfidence, consecutiveFailures)
         }
 

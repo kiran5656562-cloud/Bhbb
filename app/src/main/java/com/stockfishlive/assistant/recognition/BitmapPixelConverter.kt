@@ -40,7 +40,8 @@ object BitmapPixelConverter {
         val targetH = (srcH * scale).toInt().coerceAtLeast(1)
 
         val outPixels = IntArray(targetW * targetH)
-        val rowBytes = ByteArray(srcW * pixelStride)
+        val activeRowBytes = ((srcW - 1) * pixelStride + 4).coerceAtLeast(4)
+        val rowBytes = ByteArray(activeRowBytes)
 
         if (targetW == srcW && targetH == srcH) {
             for (y in 0 until srcH) {

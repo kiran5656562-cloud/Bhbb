@@ -76,4 +76,16 @@ class PositionTrackerTest {
         val oLow = stability.evaluate(frame, lowRec, confidenceThreshold = 0.70f)
         assertThat(oLow).isInstanceOf(StabilityOutcome.LowConfidence::class.java)
     }
+
+    @Test
+    fun coldStartDeducesSideToMoveWhenOpponentKingStartsInCheck() {
+        val tracker = PositionTracker()
+        // Black king on e8 is checked by White rook on e1 -> Black must be to move even with no highlights.
+        val checkFen = FenGenerator.fromFen("4k3/8/8/8/8/8/8/4R1K1 b - - 0 1")!!
+        val update = tracker.updateFromRecognizedBoard(checkFen.squares)
+
+        assertThat(update).isInstanceOf(PositionUpdate.Reset::class.java)
+        val pos = (update as PositionUpdate.Reset).position
+        assertThat(pos.sideToMove).isEqualTo(PieceColor.BLACK)
+    }
 }

@@ -5,6 +5,7 @@ import com.stockfishlive.assistant.model.AssistantUiState
 import com.stockfishlive.assistant.model.BestMoveRecommendation
 import com.stockfishlive.assistant.model.EngineStatus
 import com.stockfishlive.assistant.model.RecognitionStatus
+import com.stockfishlive.assistant.service.OverlayCoordinateBounds
 import org.junit.Test
 
 class FloatingWindowStateTest {
@@ -48,5 +49,30 @@ class FloatingWindowStateTest {
         )
         assertThat(state.recognitionStatus.displayLabel).isEqualTo("Paused")
         assertThat(state.recognitionConfidence).isLessThan(0.70f)
+    }
+
+    @Test
+    fun overlayCoordinatesClampSafelyWithinScreenDimensions() {
+        assertThat(
+            OverlayCoordinateBounds.clamp(
+                x = -50,
+                y = -20,
+                screenWidth = 1080,
+                screenHeight = 2400,
+                viewWidth = 400,
+                viewHeight = 220
+            )
+        ).isEqualTo(0 to 0)
+
+        assertThat(
+            OverlayCoordinateBounds.clamp(
+                x = 950,
+                y = 2350,
+                screenWidth = 1080,
+                screenHeight = 2400,
+                viewWidth = 400,
+                viewHeight = 220
+            )
+        ).isEqualTo(680 to 2180)
     }
 }

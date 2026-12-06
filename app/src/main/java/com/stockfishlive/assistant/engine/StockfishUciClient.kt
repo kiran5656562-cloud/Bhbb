@@ -104,6 +104,12 @@ class StockfishUciClient(
         if (process?.isAlive == true) {
             stopAndSyncLocked()
             applyOptionsLocked(t, h)
+            if (_state.value.status == EngineStatus.ANALYZING) {
+                _state.value = _state.value.copy(
+                    status = EngineStatus.READY,
+                    detailMessage = "Stockfish ready (${t}T / ${h}MB)"
+                )
+            }
         }
     }
 
@@ -343,7 +349,15 @@ class StockfishUciClient(
                 acceptingSearchOutput = false
                 val pos = activePosition
                 val existing = _state.value.recommendation
-                val updatedRec = if (pos != null && parsed.move != "(none)" && parsed.move != "0000") {
+                if (parsed.move == "(none)" || parsed.move == "0000") {
+                    _state.value = _state.value.copy(
+                        status = EngineStatus.READY,
+                        recommendation = null,
+                        detailMessage = "No legal moves (game over)"
+                    )
+                    return
+                }
+                val updatedRec = if (pos != null) {
                     val formatted = SanFormatter.formatUciMove(pos, parsed.move)
                     if (formatted != null) {
                         (existing ?: BestMoveRecommendation(

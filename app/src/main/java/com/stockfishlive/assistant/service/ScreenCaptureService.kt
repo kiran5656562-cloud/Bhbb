@@ -45,6 +45,7 @@ class ScreenCaptureService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var mediaProjection: MediaProjection? = null
+    private var projectionCallback: MediaProjection.Callback? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private var captureThread: HandlerThread? = null
@@ -73,6 +74,7 @@ class ScreenCaptureService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_START -> {
+                promoteToForeground()
                 val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
                 val resultData = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
@@ -86,9 +88,9 @@ class ScreenCaptureService : Service() {
                     return START_NOT_STICKY
                 }
 
-                promoteToForeground()
                 startProjection(resultCode, resultData)
             }
+            else -> stopSelf()
         }
         return START_NOT_STICKY
     }
@@ -128,13 +130,15 @@ class ScreenCaptureService : Service() {
         captureHandler = handler
 
         isStopping.set(false)
-        projection.registerCallback(object : MediaProjection.Callback() {
+        val callback = object : MediaProjection.Callback() {
             override fun onStop() {
                 mainHandler.post {
                     stopCaptureAndSelf(null)
                 }
             }
-        }, handler)
+        }
+        projectionCallback = callback
+        projection.registerCallback(callback, handler)
 
         val (width, height, densityDpi) = resolveCaptureDimensions()
         val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
@@ -224,6 +228,12 @@ class ScreenCaptureService : Service() {
         } catch (_: Throwable) {
         }
         imageReader = null
+
+        try {
+            projectionCallback?.let { cb -> mediaProjection?.unregisterCallback(cb) }
+        } catch (_: Throwable) {
+        }
+        projectionCallback = null
 
         try {
             mediaProjection?.stop()

@@ -31,19 +31,11 @@ class PositionTracker {
 
         val existing = currentPosition
         if (existing == null) {
-            val initialSide = inferInitialSideToMove(squares, highlightedPieceColors)
-            val fresh = ChessPosition(
+            return acquireFreshPosition(
                 squares = squares,
-                sideToMove = initialSide,
-                castlingRights = FenGenerator.inferInitialCastlingRights(squares)
+                highlightedPieceColors = highlightedPieceColors,
+                reason = "Initial board position acquired"
             )
-            val validation = FenGenerator.validatePosition(fresh)
-            return if (validation.isValid) {
-                currentPosition = fresh
-                PositionUpdate.Reset(fresh, "Initial board position acquired")
-            } else {
-                PositionUpdate.Invalid(validation.errors)
-            }
         }
 
         if (existing.hasSamePlacement(squares)) {
@@ -73,19 +65,41 @@ class PositionTracker {
         }
 
         // Otherwise treat as a new position / puzzle / board jump
-        val inferredSide = inferInitialSideToMove(squares, highlightedPieceColors)
+        return acquireFreshPosition(
+            squares = squares,
+            highlightedPieceColors = highlightedPieceColors,
+            reason = "Board layout changed; re-initialized position"
+        )
+    }
+
+    private fun acquireFreshPosition(
+        squares: List<ChessPiece?>,
+        highlightedPieceColors: List<PieceColor>,
+        reason: String
+    ): PositionUpdate {
+        val initialSide = inferInitialSideToMove(squares, highlightedPieceColors)
+        val castling = FenGenerator.inferInitialCastlingRights(squares)
         val fresh = ChessPosition(
             squares = squares,
-            sideToMove = inferredSide,
-            castlingRights = FenGenerator.inferInitialCastlingRights(squares)
+            sideToMove = initialSide,
+            castlingRights = castling
         )
         val validation = FenGenerator.validatePosition(fresh)
-        return if (validation.isValid) {
+        if (validation.isValid) {
             currentPosition = fresh
-            PositionUpdate.Reset(fresh, "Board layout changed; re-initialized position")
-        } else {
-            PositionUpdate.Invalid(validation.errors)
+            return PositionUpdate.Reset(fresh, reason)
         }
+
+        // If the inferred turn fails only because the opposite side's king is currently in check,
+        // the side whose king is in check must be to move.
+        val flipped = fresh.copy(sideToMove = initialSide.opposite())
+        val flippedValidation = FenGenerator.validatePosition(flipped)
+        if (flippedValidation.isValid) {
+            currentPosition = flipped
+            return PositionUpdate.Reset(flipped, reason)
+        }
+
+        return PositionUpdate.Invalid(validation.errors)
     }
 
     fun overrideSideToMove(side: PieceColor): ChessPosition? {

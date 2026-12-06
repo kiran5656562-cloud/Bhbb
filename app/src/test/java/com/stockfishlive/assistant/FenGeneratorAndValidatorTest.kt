@@ -65,4 +65,16 @@ class FenGeneratorAndValidatorTest {
         val afterE4 = LegalMoveValidator.applyUciMove(start, "e2e4")!!
         assertThat(afterE4.enPassantSquare?.algebraic).isEqualTo("e3")
     }
+
+    @Test
+    fun rejectsMalformedFenAndIllegalOpponentKingInCheck() {
+        assertThat(FenGenerator.fromFen("invalid/fen")).isNull()
+        assertThat(FenGenerator.fromFen("8/8/8/8/8/8/8/8 w - -")).isNotNull()
+
+        val twoWhiteKings = FenGenerator.fromFen("4k3/8/8/8/8/8/8/3KK3 w - - 0 1")!!
+        assertThat(FenGenerator.validatePosition(twoWhiteKings).isValid).isFalse()
+
+        val blackInCheckWhileWhiteToMove = FenGenerator.fromFen("4k3/8/8/8/8/8/8/4R1K1 w - - 0 1")!!
+        assertThat(FenGenerator.validatePosition(blackInCheckWhileWhiteToMove).isValid).isFalse()
+    }
 }
