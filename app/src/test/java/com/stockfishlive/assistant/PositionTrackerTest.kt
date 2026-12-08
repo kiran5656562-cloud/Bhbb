@@ -78,6 +78,41 @@ class PositionTrackerTest {
     }
 
     @Test
+    fun rejectsSmallUnmatchedBoardChangeAndKeepsLastTrustedPosition() {
+        val tracker = PositionTracker()
+        val start = FenGenerator.fromFen(
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+        )!!
+        assertThat(tracker.updateFromRecognizedBoard(start.squares))
+            .isInstanceOf(PositionUpdate.Reset::class.java)
+
+        // Simulate one wrongly classified square. It is not a legal chess move.
+        val noisy = start.squares.toMutableList()
+        noisy[0] = null
+        val update = tracker.updateFromRecognizedBoard(noisy)
+
+        assertThat(update).isInstanceOf(PositionUpdate.Invalid::class.java)
+        assertThat(tracker.currentPosition?.squares).isEqualTo(start.squares)
+    }
+
+    @Test
+    fun stillAcceptsLargeValidBoardReplacement() {
+        val tracker = PositionTracker()
+        val start = FenGenerator.fromFen(
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+        )!!
+        tracker.updateFromRecognizedBoard(start.squares)
+
+        val puzzle = FenGenerator.fromFen(
+            "4k3/8/8/8/8/8/8/4K3 w - - 0 1"
+        )!!
+        val update = tracker.updateFromRecognizedBoard(puzzle.squares)
+
+        assertThat(update).isInstanceOf(PositionUpdate.Reset::class.java)
+        assertThat(tracker.currentPosition?.squares).isEqualTo(puzzle.squares)
+    }
+
+    @Test
     fun coldStartDeducesSideToMoveWhenOpponentKingStartsInCheck() {
         val tracker = PositionTracker()
         // Black king on e8 is checked by White rook on e1 -> Black must be to move even with no highlights.

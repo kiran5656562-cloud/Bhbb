@@ -64,11 +64,29 @@ class PositionTracker {
             }
         }
 
-        // Otherwise treat as a new position / puzzle / board jump
+        // A normal chess move (including castling, en-passant, and promotion)
+        // changes at most four squares. If such a small change cannot be explained
+        // by a legal move, it is much more likely to be a recognition error than
+        // a genuinely new board. Keep the last trusted position and do not send
+        // this frame to Stockfish.
+        val changedSquares = existing.squares.indices.count { index ->
+            existing.squares[index] != squares[index]
+        }
+        if (changedSquares <= MAX_SQUARE_CHANGES_FOR_BOARD_RESET) {
+            return PositionUpdate.Invalid(
+                listOf(
+                    "Unverified board change: $changedSquares square(s) differ, " +
+                        "but no legal move matches. Keeping the last confirmed position."
+                )
+            )
+        }
+
+        // A larger layout change is likely a new puzzle/game or a board jump.
+        // Re-acquire it, but only if the normal position validator accepts it.
         return acquireFreshPosition(
             squares = squares,
             highlightedPieceColors = highlightedPieceColors,
-            reason = "Board layout changed; re-initialized position"
+            reason = "New board layout detected; position re-initialized"
         )
     }
 
@@ -125,5 +143,10 @@ class PositionTracker {
             return distinctColors.first().opposite()
         }
         return PieceColor.WHITE
+    }
+
+    companion object {
+        // Covers every single legal move's maximum changed-square count.
+        private const val MAX_SQUARE_CHANGES_FOR_BOARD_RESET = 4
     }
 }
